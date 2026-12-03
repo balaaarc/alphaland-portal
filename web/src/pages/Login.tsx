@@ -1,0 +1,159 @@
+import { useEffect, useState, type FormEvent } from 'react'
+import { Button, ErrorBox, Field, Input, Notice } from '../components/ui'
+import { useAuth } from '../lib/auth'
+import { supabase } from '../lib/supabase'
+
+// Invite and password-reset links land here with a session; remember that
+// before Supabase clears the URL so we can ask for a new password.
+export const arrivedToSetPassword = /type=(invite|recovery)/.test(window.location.hash)
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-screen items-center justify-center p-4">
+      <div className="w-full max-w-sm">
+        <img src="/wordmark.jpg" alt="AlphaLand Unisex Gym" className="mx-auto mb-6 w-72 rounded" />
+        <div className="rounded-2xl border border-line bg-panel p-6">{children}</div>
+      </div>
+    </div>
+  )
+}
+
+export default function Login() {
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  const [resetSent, setResetSent] = useState(false)
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setError(null)
+    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+    if (error) setError(new Error(error.message === 'Invalid login credentials' ? 'Wrong email or password.' : error.message))
+    setBusy(false)
+  }
+
+  async function reset() {
+    if (!email) { setError(new Error('Type your email first.')); return }
+    setBusy(true); setError(null)
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: window.location.origin })
+    if (error) setError(error); else setResetSent(true)
+    setBusy(false)
+  }
+
+  return (
+    <Shell>
+      <h1 className="mb-4 text-xl font-semibold">Staff sign in</h1>
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="Email"><Input type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+        <Field label="Password"><Input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+        <ErrorBox error={error} />
+        {resetSent && <Notice tone="good">Check your email for a link to set a new password.</Notice>}
+        <Button variant="primary" className="w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
+        <button type="button" className="w-full text-center text-sm text-mute hover:text-ink" onClick={reset}>Forgot password?</button>
+      </form>
+    </Shell>
+  )
+}
+
+export function SetPassword({ onDone }: { onDone: () => void }) {
+  const [pw, setPw] = useState('')
+  const [pw2, setPw2] = useState('')
+  const [error, setError] = useState<unknown>(null)
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (pw.length < 10) return setError(new Error('Use at least 10 characters.'))
+    if (pw !== pw2) return setError(new Error('The two passwords do not match.'))
+    const { error } = await supabase.auth.updateUser({ password: pw })
+    if (error) setError(error); else onDone()
+  }
+  return (
+    <Shell>
+      <h1 className="mb-4 text-xl font-semibold">Set your password</h1>
+      <form onSubmit={submit} className="space-y-3">
+        <Field label="New password" hint="At least 10 characters."><Input type="password" autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} /></Field>
+        <Field label="Repeat it"><Input type="password" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} /></Field>
+        <ErrorBox error={error} />
+        <Button variant="primary" className="w-full">Save password</Button>
+      </form>
+    </Shell>
+  )
+}
+
+/** Owner, partner and manager logins need an authenticator app code. */
+export function MfaGate() {
+  const { refresh, signOut } = useAuth()
+  const [factorId, setFactorId] = useState<string | null>(null)
+  const [qr, setQr] = useState<string | null>(null)
+  const [secret, setSecret] = useState<string | null>(null)
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    ;(async () => {
+      const { data, error } = await supabase.auth.mfa.listFactors()
+      if (error) return setError(error)
+      const verified = data.totp.find((f) => f.status === 'verified')
+      if (verified) return setFactorId(verified.id)
+      // Clear half-finished enrolments, then start a fresh one.
+      for (const f of data.all.filter((f) => f.status === 'unverified')) await supabase.auth.mfa.unenroll({ factorId: f.id })
+      const en = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'AlphaLand ' + new Date().toISOString().slice(0, 10) })
+      if (en.error) return setError(en.error)
+      setFactorId(en.data.id); setQr(en.data.totp.qr_code); setSecret(en.data.totp.secret)
+    })()
+  }, [])
+
+  async function verify(e: FormEvent) {
+    e.preventDefault()
+    if (!factorId) return
+    setBusy(true); setError(null)
+    const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId, code: code.trim() })
+    setBusy(false)
+    if (error) setError(new Error('That code did not work. Check the time on your phone and try the newest code.'))
+    else await refresh()
+  }
+
+  return (
+    <Shell>
+      <h1 className="mb-2 text-xl font-semibold">Two-step verification</h1>
+      {qr ? (
+        <div className="mb-3 space-y-2 text-sm text-mute">
+          <p>Scan this with Google Authenticator or Microsoft Authenticator, then type the 6-digit code.</p>
+          <img src={qr} alt="Authenticator QR code" className="mx-auto w-44 rounded bg-white p-2" />
+          {secret && <p className="break-all text-center text-xs">Or enter this key: <code>{secret}</code></p>}
+        </div>
+      ) : (
+        <p className="mb-3 text-sm text-mute">Open your authenticator app and type the 6-digit code for AlphaLand.</p>
+      )}
+      <form onSubmit={verify} className="space-y-3">
+        <Input inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />
+        <ErrorBox error={error} />
+        <Button variant="primary" className="w-full" disabled={busy || code.length !== 6}>Verify</Button>
+        <button type="button" className="w-full text-center text-sm text-mute hover:text-ink" onClick={signOut}>Sign out</button>
+      </form>
+    </Shell>
+  )
+}
+
+export function NotStaff() {
+  const { signOut, me } = useAuth()
+  return (
+    <Shell>
+      <h1 className="mb-2 text-xl font-semibold">No staff access</h1>
+      <p className="mb-4 text-sm text-mute">
+        {me?.member ? 'This login belongs to a member. The member page is coming with the app.' : 'This login is not linked to a staff account yet. Ask the owner to add you under Staff.'}
+      </p>
+      <Button className="w-full" onClick={signOut}>Sign out</Button>
+    </Shell>
+  )
+}
+
+export function NotConfigured() {
+  return (
+    <Shell>
+      <h1 className="mb-2 text-xl font-semibold">Setup needed</h1>
+      <p className="text-sm text-mute">Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY for this site, then deploy again. See docs/SETUP.md.</p>
+    </Shell>
+  )
+}

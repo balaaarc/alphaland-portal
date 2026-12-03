@@ -56,6 +56,10 @@ update public.settings set value = value || '{"gst_enabled": false}' where key =
 select public.sell_subscription('10000000-0000-4000-a000-000000000002', '00000000-0000-4000-a000-000000000001',
   app.today() - 25, null, 0, null, null, '[{"mode":"cash","amount_paise":170000}]'::jsonb) as sale1 \gset
 select pg_temp.eq('first sale paid', (select status from public.invoices where id = (:'sale1'::jsonb ->> 'invoice_id')::uuid), 'paid');
+select pg_temp.eq('receipt message queued', public.queue_event_message('10000000-0000-4000-a000-000000000002', 'receipt',
+  (:'sale1'::jsonb ->> 'invoice_id')::uuid), true);
+select pg_temp.eq('receipt shows rupees', (select body like '%₹1700 for invoice%' from public.notifications
+  where member_id = '10000000-0000-4000-a000-000000000002' and event = 'receipt'), true);
 select pg_temp.eq('member is expiring', (select status from public.member_overview where id = '10000000-0000-4000-a000-000000000002'), 'expiring');
 select public.price_quote('10000000-0000-4000-a000-000000000002', '00000000-0000-4000-a000-000000000001') as q \gset
 select pg_temp.eq('renewal start date', (:'q'::jsonb ->> 'start_date')::date, ((:'sale1'::jsonb ->> 'end_date')::date + 1));

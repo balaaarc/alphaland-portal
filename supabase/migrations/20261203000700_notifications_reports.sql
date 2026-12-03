@@ -74,9 +74,9 @@ begin
   return replace(v_out, '\n', E'\n');
 end $$;
 
-create or replace function app.rupees_text(p bigint) returns text
+create or replace function app.rupees_text(p numeric) returns text
 language sql immutable set search_path = '' as $$
-  select case when p % 100 = 0 then (p / 100)::text else to_char(p / 100.0, 'FM999999990.00') end
+  select case when p % 100 = 0 then to_char(p / 100, 'FM999999990') else to_char(p / 100.0, 'FM999999990.00') end
 $$;
 
 -- Template variables for a member.

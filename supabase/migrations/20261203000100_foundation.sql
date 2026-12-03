@@ -78,7 +78,7 @@ insert into public.settings (key, value) values
   'name', 'AlphaLand Unisex Gym',
   'address', 'No 17 & 18, Sri Kadhirvel Swamy Nagar, Sokkanathanpet, Pondicherry 605009',
   'phone', '', 'email', '', 'gstin', '',
-  'logo_url', '/logo.svg',
+  'logo_url', '/logo-mark.png',
   'primary_color', '#FFC400', 'background_color', '#0B0B0B',
   'invoice_footer', 'Thank you for training with AlphaLand.',
   'working_hours', '05:00-22:00', 'upi_id', '', 'whatsapp_number', '')),
