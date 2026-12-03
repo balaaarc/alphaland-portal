@@ -19,7 +19,8 @@ Estimated time: about 1 hour the first time.
    - the **publishable** key (or the legacy **anon** key). This one is safe in the browser.
    - Never copy the **secret / service_role** key anywhere except Supabase itself.
 4. In each project, **Authentication → Sign In / Providers**:
-   - turn **off** "Allow new users to sign up" (staff are invited by the owner)
+   - turn **off** "Allow new users to sign up" for now (staff are invited by
+     the owner; step 9 turns it on when members start signing in)
    - keep Email enabled; set minimum password length to 10
 5. **Authentication → URL Configuration**: set Site URL to your Cloudflare
    address from step 3 (for example `https://alphaland.pages.dev`) and add it to
@@ -70,6 +71,8 @@ In each project:
 4. Environment variables:
    - **Production**: `VITE_SUPABASE_URL` = prod Project URL, `VITE_SUPABASE_ANON_KEY` = prod publishable key
    - **Preview**: the same two, but from the **staging** project
+   - Optional, for phone notifications to members: `VITE_VAPID_PUBLIC_KEY`
+     (see step 11)
 5. Save and deploy. The site appears at `https://<name>.pages.dev`. Every
    merge to `main` updates production; every pull request gets its own preview
    link pointing at staging.
@@ -130,4 +133,69 @@ In the portal (production), signed in as owner:
 4. **Discounts**: enter the discounts you give today.
 5. **Partners**: add partners and set the real shares.
 6. **Staff → Add staff**: invite each staff member; set salaries.
-7. **Members**: add members (bulk import from Excel comes next).
+7. **Members → Import**: save your Excel sheet as CSV and import it. Run the
+   check first; it saves nothing and lists any bad rows. Then import for real.
+   Each member's balance due becomes an "Opening balance" invoice.
+8. **Settings → Rules → Check-in**: print the gym QR code for members who
+   check themselves in (only if you turn self check-in on), and set the gym's
+   location so it only works inside the gym.
+9. Give members their sign-in: they open the portal, tap **I'm a member** and
+   enter the email you saved on their record. They get a code or a link.
+
+## 9. Member sign-in emails
+
+Members sign in with a one-time code sent to their email.
+
+1. In Supabase, **Authentication → Sign In / Providers**: turn **on** "Allow
+   new users to sign up". This is safe: a new login only sees its own member
+   record, and only when its email matches a member with no login yet. Staff
+   are still added only by the owner.
+2. **Authentication → Email Templates → Magic Link**: add the line
+   `Your code: {{ .Token }}` so members can type the code instead of
+   tapping the link (the link works too).
+
+## 10. Online payments with Razorpay (optional, off by default)
+
+Only do this once you decide to take online payments. Razorpay charges about
+2% per payment; the portal records the fee as an expense automatically.
+
+1. Sign up at <https://razorpay.com> and finish the business checks.
+2. **Account & Settings → API Keys**: generate a key. In each Supabase project,
+   **Edge Functions → Secrets**, add `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+   Use test keys on staging.
+3. **Account & Settings → Webhooks → Add**:
+   - URL: `https://<ref>.supabase.co/functions/v1/razorpay-webhook`
+   - Secret: any long random text; add the same text in Supabase as
+     `RAZORPAY_WEBHOOK_SECRET`
+   - Events: `payment_link.paid`, `payment_link.expired`, `payment_link.cancelled`
+4. In the portal, **Settings → Rules → Online payments (Razorpay)**: turn it on. Staff then
+   see **Payment link** on a member's dues, and members can pay or renew from
+   their own page if you allow it.
+
+## 11. Phone notifications (optional)
+
+1. On any computer with Node: `npx web-push generate-vapid-keys`.
+2. Supabase **Edge Functions → Secrets**: `VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`.
+3. Cloudflare Pages environment variable `VITE_VAPID_PUBLIC_KEY` = the public key,
+   then redeploy. Members can then tap **Turn on** under "Reminders on this phone" on their page.
+
+## 12. WhatsApp inbox (optional, off by default, has running costs)
+
+The free option (the desk taps a WhatsApp link) works without any of this.
+The inbox lets the desk read and answer members' WhatsApp messages inside the
+portal. Meta charges for messages the gym starts; replies within 24 hours of
+the member's last message are free.
+
+1. In Meta's **WhatsApp Business Platform**, create an app, add a phone number
+   that is **not** already used in the WhatsApp phone app, and create a
+   permanent **system user token**.
+2. Supabase **Edge Functions → Secrets**:
+   - `WHATSAPP_TOKEN` = the system user token
+   - `WHATSAPP_APP_SECRET` = the app secret (App settings → Basic)
+   - `WHATSAPP_VERIFY_TOKEN` = any long random text
+3. In the Meta app, **WhatsApp → Configuration → Webhook**:
+   - Callback URL: `https://<ref>.supabase.co/functions/v1/whatsapp-webhook`
+   - Verify token: the same `WHATSAPP_VERIFY_TOKEN`
+   - Subscribe to the `messages` field
+4. Portal **Settings → Rules → WhatsApp inbox**: turn it on and enter the phone
+   number ID. **Inbox** then appears in the menu.

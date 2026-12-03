@@ -21,6 +21,15 @@ const Payroll = lazy(() => import('./pages/Payroll'))
 const Messages = lazy(() => import('./pages/Messages'))
 const Reports = lazy(() => import('./pages/Reports'))
 const Settings = lazy(() => import('./pages/Settings'))
+const ImportMembers = lazy(() => import('./pages/ImportMembers'))
+const Retention = lazy(() => import('./pages/Retention'))
+const Leads = lazy(() => import('./pages/Leads'))
+const Classes = lazy(() => import('./pages/Classes'))
+const Shop = lazy(() => import('./pages/Shop'))
+const Equipment = lazy(() => import('./pages/Equipment'))
+const Feedback = lazy(() => import('./pages/Feedback'))
+const Inbox = lazy(() => import('./pages/Inbox'))
+const MemberHome = lazy(() => import('./pages/MemberHome'))
 
 export default function App() {
   const { session, me, loading } = useAuth()
@@ -30,6 +39,17 @@ export default function App() {
   if (!session) return <Login />
   if (needPassword) return <SetPassword onDone={() => setNeedPassword(false)} />
   if (me?.mfa_required && me.aal !== 'aal2') return <MfaGate />
+  if (!me?.staff && me?.member) {
+    // A member's own page: their plan, payments, classes and feedback.
+    return (
+      <Suspense fallback={<Loading />}>
+        <Routes>
+          <Route path="invoices/:id" element={<Invoice />} />
+          <Route path="*" element={<MemberHome />} />
+        </Routes>
+      </Suspense>
+    )
+  }
   if (!me?.staff) return <NotStaff />
 
   return (
@@ -39,7 +59,15 @@ export default function App() {
           <Route index element={<Dashboard />} />
           <Route path="check-in" element={<CheckIn />} />
           <Route path="members" element={<Members />} />
+          <Route path="members/import" element={<ImportMembers />} />
+          <Route path="members/retention" element={<Retention />} />
           <Route path="members/:id" element={<MemberProfile />} />
+          <Route path="leads" element={<Leads />} />
+          <Route path="classes" element={<Classes />} />
+          <Route path="shop" element={<Shop />} />
+          <Route path="equipment" element={<Equipment />} />
+          <Route path="feedback" element={<Feedback />} />
+          <Route path="inbox" element={<Inbox />} />
           <Route path="messages" element={<Messages />} />
           <Route path="plans" element={<Plans />} />
           <Route path="discounts" element={<Discounts />} />

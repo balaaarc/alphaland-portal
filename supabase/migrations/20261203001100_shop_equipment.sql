@@ -242,6 +242,9 @@ begin
       perform app.add_payment(v_inv, (v_pay ->> 'amount_paise')::bigint, v_pay ->> 'mode', v_pay ->> 'reference', null, null);
     end if;
   end loop;
+  if p_member is null and (select paid_paise from public.invoices where id = v_inv) < v_total then
+    raise exception 'A walk-in customer pays the full ₹% now; choose a member to leave a balance', app.rupees_text(v_total);
+  end if;
   return jsonb_build_object('invoice_id', v_inv, 'number', v_number, 'total_paise', v_total);
 end $$;
 

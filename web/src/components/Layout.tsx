@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import {
-  BarChart3, CalendarCheck, Cog, IndianRupee, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, ScanLine,
-  Sun, Tag, Ticket, UserCog, Users, Wallet, X,
+  BarChart3, CalendarCheck, CalendarDays, Cog, Dumbbell, IndianRupee, Inbox, LayoutDashboard, LogOut, Menu, MessageCircle, MessageSquareHeart, Moon, ScanLine,
+  ShoppingBag, Sun, Tag, Ticket, UserCog, UserPlus, Users, Wallet, X,
 } from 'lucide-react'
 import { useAuth } from '../lib/auth'
+import { useSettings } from '../lib/settings'
 import { cx } from './ui'
 
-type Item = { to: string; label: string; icon: typeof Users; perm?: string | string[] }
+type Item = { to: string; label: string; icon: typeof Users; perm?: string | string[]; feature?: string }
 const NAV: Item[] = [
   { to: '/', label: 'Dashboard', icon: LayoutDashboard },
   { to: '/check-in', label: 'Check-in', icon: ScanLine, perm: 'attendance.write' },
   { to: '/members', label: 'Members', icon: Users, perm: 'members.read' },
+  { to: '/leads', label: 'Enquiries', icon: UserPlus, perm: 'leads.read', feature: 'leads' },
   { to: '/messages', label: 'Messages', icon: MessageCircle, perm: 'messages.send' },
+  { to: '/inbox', label: 'WhatsApp inbox', icon: Inbox, perm: 'inbox.reply', feature: 'whatsapp_inbox' },
+  { to: '/classes', label: 'Classes', icon: CalendarDays, perm: ['attendance.read', 'classes.write'], feature: 'classes' },
+  { to: '/shop', label: 'Shop', icon: ShoppingBag, perm: ['shop.sell', 'shop.manage'], feature: 'shop' },
   { to: '/plans', label: 'Plans & prices', icon: Ticket, perm: ['plans.write', 'sales.create'] },
   { to: '/discounts', label: 'Discounts', icon: Tag, perm: 'plans.write' },
   { to: '/expenses', label: 'Expenses', icon: Wallet, perm: 'expenses.read' },
   { to: '/partners', label: 'Partners', icon: IndianRupee, perm: 'finance.read' },
+  { to: '/equipment', label: 'Equipment', icon: Dumbbell, feature: 'equipment' },
+  { to: '/feedback', label: 'Feedback', icon: MessageSquareHeart, perm: ['members.read', 'feedback.manage'], feature: 'feedback' },
   { to: '/staff', label: 'Staff', icon: UserCog, perm: ['staff.read', 'staff_attendance.write'] },
   { to: '/payroll', label: 'Payroll', icon: CalendarCheck, perm: ['payroll.read', 'payroll.write'] },
   { to: '/reports', label: 'Reports', icon: BarChart3, perm: ['reports.read', 'payments.read'] },
@@ -38,7 +45,11 @@ export default function Layout() {
   const { me, can, signOut } = useAuth()
   const [open, setOpen] = useState(false)
   const [theme, toggle] = useTheme()
-  const items = NAV.filter((i) => !i.perm || (Array.isArray(i.perm) ? i.perm.some(can) : can(i.perm)))
+  const settings = useSettings()
+  const features = { ...(settings.data?.features ?? {}), whatsapp_inbox: Boolean(settings.data?.whatsapp_api?.enabled) } as Record<string, unknown>
+  // Modules switched off in Settings stay out of the menu.
+  const items = NAV.filter((i) => (!i.feature || features[i.feature] !== false && features[i.feature] !== undefined)
+    && (!i.perm || (Array.isArray(i.perm) ? i.perm.some(can) : can(i.perm))))
 
   const nav = (
     <nav className="flex flex-col gap-1">

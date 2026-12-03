@@ -379,7 +379,7 @@ begin
   if p_token is distinct from v_cfg ->> 'gym_qr_token' then
     return jsonb_build_object('ok', false, 'reason', 'This is not the gym''s check-in code.');
   end if;
-  if (v_cfg ->> 'latitude') is not null and (v_cfg ->> 'longitude') is not null then
+  if nullif(v_cfg ->> 'latitude', '') is not null and nullif(v_cfg ->> 'longitude', '') is not null then
     if p_lat is null or p_lng is null then
       return jsonb_build_object('ok', false, 'reason', 'Allow location access so we can see you are at the gym.');
     end if;

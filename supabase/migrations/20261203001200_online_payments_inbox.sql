@@ -271,3 +271,28 @@ language sql stable security definer set search_path = '' as $$
                             from public.lookups where list = 'feedback_category' and active))
   end
 $$;
+
+-- A member signs in with a one-time code or link sent to their email; the
+-- first time, this links the login to the member record with that email.
+create or replace function public.claim_membership() returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_email text;
+  v_id uuid;
+begin
+  if auth.uid() is null then raise exception 'Sign in first' using errcode = '42501'; end if;
+  if app.my_member_id() is not null then
+    return jsonb_build_object('linked', true, 'member_id', app.my_member_id());
+  end if;
+  select lower(email) into v_email from auth.users where id = auth.uid();
+  if v_email is null or v_email = '' then return jsonb_build_object('linked', false); end if;
+  -- Staff logins are never turned into member logins by email.
+  if exists (select 1 from public.staff where user_id = auth.uid()) then return jsonb_build_object('linked', false); end if;
+  select id into v_id from public.members
+  where lower(email) = v_email and user_id is null and deleted_at is null
+  order by created_at limit 1
+  for update;
+  if v_id is null then return jsonb_build_object('linked', false); end if;
+  update public.members set user_id = auth.uid() where id = v_id;
+  return jsonb_build_object('linked', true, 'member_id', v_id);
+end $$;

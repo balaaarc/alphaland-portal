@@ -159,7 +159,15 @@ select pg_temp.eq('margin = revenue - average cost', (select margin_paise from p
 select pg_temp.eq('shop revenue stream in P&L', (public.profit_and_loss(app.today(), app.today()) -> 'revenue' ->> 'shop')::bigint, 480000::bigint);
 -- With GST inclusive at 18%: 2,500 holds 381.36 tax
 update public.settings set value = value || '{"gst_enabled": true, "inclusive": true}' where key = 'tax';
-insert into t select 'shop_gst', public.sell_products('[{"product_id":"53000000-0000-4000-a000-000000000001","quantity":1}]');
+do $$ begin
+  perform public.sell_products('[{"product_id":"53000000-0000-4000-a000-000000000001","quantity":1}]');
+  raise exception 'FAIL walk-in left unpaid';
+exception when others then
+  if sqlerrm like 'FAIL%' then raise; end if;
+  raise notice 'ok  walk-in customers pay in full';
+end $$;
+insert into t select 'shop_gst', public.sell_products('[{"product_id":"53000000-0000-4000-a000-000000000001","quantity":1}]',
+  '50000000-0000-4000-a000-000000000002');
 select pg_temp.eq('GST inside shop price', (select tax_paise from public.invoices where id = (select (v ->> 'invoice_id')::uuid from t where k = 'shop_gst')), 38136::bigint);
 update public.settings set value = value || '{"gst_enabled": false}' where key = 'tax';
 
@@ -287,6 +295,15 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'ok  member pays only for themselves';
 end $$;
 select pg_temp.eq('member gets own renewal price', (public.prepare_payment_link(null, '00000000-0000-4000-a000-000000000001') ->> 'amount_paise')::bigint > 0, true);
+reset role;
+
+-- A new login claims the member record with the same email, once.
+insert into auth.users (id, email) values ('60000000-0000-4000-a000-000000000009', 'claim@test.local');
+update public.members set email = 'Claim@Test.local' where id = '50000000-0000-4000-a000-000000000001';
+set local role authenticated;
+select pg_temp.login('60000000-0000-4000-a000-000000000009', 'aal1');
+select pg_temp.eq('login claims member by email', (public.claim_membership() ->> 'member_id')::uuid, '50000000-0000-4000-a000-000000000001'::uuid);
+select pg_temp.eq('claimed member sees self', (select count(*) from public.members), 1::bigint);
 reset role;
 
 rollback;

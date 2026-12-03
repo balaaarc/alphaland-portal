@@ -8,12 +8,14 @@ import SellPlan from '../components/SellPlan'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Loading, Modal, Notice, Select, Table, Tabs, Td, Textarea } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { addDays, date, dateTime, money, rupees, today, toPaise, whatsappLink } from '../lib/format'
+import { callFunction } from '../lib/functions'
 import { useLookup, useSettings } from '../lib/settings'
 import { q, rpc, supabase } from '../lib/supabase'
 
 type Overview = MemberRow & { id: string; code: string; status: string; current_plan_name: string | null; current_subscription_id: string | null; paid_until: string | null; due_paise: number; last_visit: string | null; created_at: string; flag: string | null }
 type Sub = { id: string; start_date: string; end_date: string; original_end_date: string; status: string; price_paise: number; cancel_reason: string | null; plans: { name: string; kind: string; freeze_max_days: number }; subscription_freezes: { from_date: string; days: number; reason: string | null }[]; trainer: { name: string } | null }
-type Inv = { id: string; number: string; issued_on: string; total_paise: number; paid_paise: number; status: string; payments: { id: string; receipt_number: string; paid_on: string; amount_paise: number; mode: string }[] }
+type Inv = { id: string; number: string; issued_on: string; total_paise: number; paid_paise: number; refunded_paise: number; status: string; payments: { id: string; receipt_number: string; paid_on: string; amount_paise: number; mode: string }[]
+  refunds: { id: string; number: string; refunded_on: string; amount_paise: number; mode: string; reason: string }[] }
 type Tab = 'plans' | 'payments' | 'visits' | 'messages' | 'progress' | 'notes'
 
 export default function MemberProfile() {
@@ -22,8 +24,10 @@ export default function MemberProfile() {
   const qc = useQueryClient()
   const [params, setParams] = useSearchParams()
   const [tab, setTab] = useState<Tab>('plans')
-  const [modal, setModal] = useState<'' | 'sell' | 'edit' | 'pay' | 'freeze' | 'qr' | 'wa'>(params.get('sell') ? 'sell' : '')
+  const [modal, setModal] = useState<'' | 'sell' | 'edit' | 'pay' | 'freeze' | 'qr' | 'wa' | 'refund' | 'link'>(params.get('sell') ? 'sell' : '')
   const settings = useSettings()
+  const [refundInv, setRefundInv] = useState<Inv | null>(null)
+  const onlinePay = Boolean(settings.data?.online_payments?.enabled)
 
   const m = useQuery({ queryKey: ['member', id], queryFn: async () => (await q(supabase.from('member_overview').select('*').eq('id', id).single())) as Overview })
   const subs = useQuery({
@@ -34,7 +38,7 @@ export default function MemberProfile() {
   const invs = useQuery({
     queryKey: ['member', id, 'invoices'],
     enabled: can('payments.create') || can('payments.read'),
-    queryFn: async () => (await q(supabase.from('invoices').select('id, number, issued_on, total_paise, paid_paise, status, payments(id, receipt_number, paid_on, amount_paise, mode)')
+    queryFn: async () => (await q(supabase.from('invoices').select('id, number, issued_on, total_paise, paid_paise, refunded_paise, status, payments(id, receipt_number, paid_on, amount_paise, mode), refunds(id, number, refunded_on, amount_paise, mode, reason)')
       .eq('member_id', id).order('issued_on', { ascending: false }))) as Inv[],
   })
 
@@ -111,7 +115,7 @@ export default function MemberProfile() {
       {tab === 'payments' && (
         <Card>
           {!invs.data ? <Empty>You can't see payments.</Empty> : (
-            <Table head={['Invoice', 'Date', 'Total', 'Paid', 'Status', 'Payments']} empty={invs.data.length === 0 && <Empty>No invoices yet.</Empty>}>
+            <Table head={['Invoice', 'Date', 'Total', 'Paid', 'Status', 'Payments', '']} empty={invs.data.length === 0 && <Empty>No invoices yet.</Empty>}>
               {invs.data.map((i) => (
                 <tr key={i.id}>
                   <Td><Link className="font-medium text-brand" to={`/invoices/${i.id}`} target="_blank">{i.number}</Link></Td>
@@ -119,7 +123,12 @@ export default function MemberProfile() {
                   <Td className="num">{money(i.total_paise)}</Td>
                   <Td className="num">{money(i.paid_paise)}</Td>
                   <Td><Badge>{i.status}</Badge></Td>
-                  <Td className="text-xs text-mute">{i.payments.map((p) => <div key={p.id}>{date(p.paid_on)} · {p.mode} · {money(p.amount_paise)}</div>)}</Td>
+                  <Td className="text-xs text-mute">{i.payments.map((p) => <div key={p.id}>{date(p.paid_on)} · {p.mode} · {money(p.amount_paise)}</div>)}
+                    {i.refunds.map((r) => <div key={r.id} className="text-bad">{date(r.refunded_on)} · refund {r.number} · {money(r.amount_paise)} ({r.reason})</div>)}</Td>
+                  <Td className="whitespace-nowrap">
+                    {can('sales.cancel') && i.paid_paise - i.refunded_paise > 0 && <Button size="sm" variant="ghost" onClick={() => { setRefundInv(i); setModal('refund') }}>Refund</Button>}
+                    {can('payments.create') && onlinePay && ['issued', 'partial'].includes(i.status) && <Button size="sm" variant="ghost" onClick={() => { setRefundInv(i); setModal('link') }}>Pay link</Button>}
+                  </Td>
                 </tr>
               ))}
             </Table>
@@ -147,10 +156,76 @@ export default function MemberProfile() {
       <Modal open={modal === 'qr'} onClose={close} title="Member QR card">
         <QrCard code={mem.code} name={mem.name} gym={String(settings.data?.business?.name ?? 'AlphaLand')} />
       </Modal>
+      <Modal open={modal === 'refund'} onClose={close} title={`Refund on ${refundInv?.number ?? ''}`}>
+        {refundInv && <Refund inv={refundInv} onDone={() => { close(); qc.invalidateQueries() }} />}
+      </Modal>
+      <Modal open={modal === 'link'} onClose={close} title="Online payment link">
+        {refundInv && <PayLink invoiceId={refundInv.id} phone={mem.phone} name={mem.name} />}
+      </Modal>
       <Modal open={modal === 'wa'} onClose={close} title="Send on WhatsApp">
         <WhatsAppComposer member={mem} />
       </Modal>
     </>
+  )
+}
+
+function Refund({ inv, onDone }: { inv: Inv; onDone: () => void }) {
+  const modes = useLookup('payment_mode')
+  const reasons = useLookup('refund_reason')
+  const left = inv.paid_paise - inv.refunded_paise
+  const [amount, setAmount] = useState(rupees(left))
+  const [mode, setMode] = useState('cash')
+  const [reason, setReason] = useState('')
+  const [cancel, setCancel] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-mute">Paid {money(inv.paid_paise)}{inv.refunded_paise > 0 && `, already refunded ${money(inv.refunded_paise)}`}. A credit note is numbered and kept with the invoice.</p>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Refund ₹"><Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
+        <Field label="Paid back by"><Select value={mode} onChange={(e) => setMode(e.target.value)}>{(modes.data ?? []).map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}</Select></Field>
+      </div>
+      <Field label="Reason">
+        <Select value={reason} onChange={(e) => setReason(e.target.value)}>
+          <option value="">Choose…</option>{(reasons.data ?? []).map((r) => <option key={r.value} value={r.label}>{r.label}</option>)}
+        </Select>
+      </Field>
+      <label className="flex gap-2 text-sm"><input type="checkbox" checked={cancel} onChange={(e) => setCancel(e.target.checked)} /> Also cancel the plan on this invoice (nothing more will be due)</label>
+      <ErrorBox error={error} />
+      <Button variant="danger" className="w-full" disabled={!reason} onClick={async () => {
+        try {
+          const paise = toPaise(amount) ?? 0
+          const r = await rpc<{ number: string | null }>('refund_invoice', { p_invoice: inv.id, p_amount_paise: paise, p_mode: mode, p_reason: reason, p_cancel_plan: cancel })
+          alertBox(r.number ? `Refund saved as ${r.number}.` : 'Plan cancelled.'); onDone()
+        } catch (e) { setError(e) }
+      }}>Save refund</Button>
+    </div>
+  )
+}
+
+function PayLink({ invoiceId, phone, name }: { invoiceId: string; phone: string; name: string }) {
+  const [link, setLink] = useState<{ url: string; amount_paise: number; description: string } | null>(null)
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  if (link) {
+    const text = `Hi ${name.split(' ')[0]}, here is the link to pay ${money(link.amount_paise)} (${link.description}): ${link.url}`
+    return (
+      <div className="space-y-3">
+        <Notice tone="good">Link ready. It is marked paid here automatically when the member pays.</Notice>
+        <Input readOnly value={link.url} onFocus={(e) => e.target.select()} />
+        <a href={whatsappLink(phone, text)} target="_blank" rel="noreferrer"><Button variant="primary" className="w-full">Send on WhatsApp</Button></a>
+      </div>
+    )
+  }
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-mute">Creates a Razorpay link for the balance on this invoice. Razorpay keeps about 2% as its fee, which is added to expenses.</p>
+      <ErrorBox error={error} />
+      <Button variant="primary" className="w-full" disabled={busy} onClick={async () => {
+        setBusy(true)
+        try { setLink(await callFunction('payment-link', { invoice_id: invoiceId })) } catch (e) { setError(e) } finally { setBusy(false) }
+      }}>{busy ? 'Creating…' : 'Create payment link'}</Button>
+    </div>
   )
 }
 
