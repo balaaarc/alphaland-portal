@@ -1,0 +1,17 @@
+# Supabase CLI project settings (used by `supabase link`, `db push` and `functions deploy`).
+project_id = "alphaland-portal"
+
+[functions.health]
+verify_jwt = false
+
+[functions.invite-staff]
+verify_jwt = true
+
+[auth]
+site_url = "https://alphaland.pages.dev"
+additional_redirect_urls = ["http://localhost:5173"]
+minimum_password_length = 10
+
+[auth.mfa.totp]
+enroll_enabled = true
+verify_enabled = true
