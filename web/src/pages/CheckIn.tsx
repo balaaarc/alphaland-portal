@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Camera, CameraOff } from 'lucide-react'
+import { Camera, CameraOff, WifiOff } from 'lucide-react'
 import { Badge, Button, Card, Empty, Input, PageHeader, Table, Td, cx } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { date, dateTime, money } from '../lib/format'
+import { cachedMembers, findOffline, isNetworkError, pending, queueCheckIn, refreshMemberCache, syncPending, type CachedMember, type SyncResult } from '../lib/offline'
 import { q, rpc, supabase } from '../lib/supabase'
 
-type Result = { ok: boolean; already?: boolean; reason?: string; overridden?: boolean; can_override?: boolean
+type Result = { ok: boolean; offline?: boolean; already?: boolean; reason?: string; overridden?: boolean; can_override?: boolean
   member?: { id: string; name: string; code: string; status: string; plan: string | null; paid_until: string | null; due_paise: number } }
 
 declare global {
@@ -24,6 +25,38 @@ export default function CheckIn() {
   const inputRef = useRef<HTMLInputElement>(null)
   const videoRef = useRef<HTMLVideoElement>(null)
   const busy = useRef(false)
+  const [online, setOnline] = useState(navigator.onLine)
+  const [waiting, setWaiting] = useState(pending().length)
+  const [sync, setSync] = useState<SyncResult | null>(null)
+
+  // Keep a copy of the member list for offline use, and send saved check-ins when back online.
+  useEffect(() => {
+    const doSync = async () => {
+      const r = await syncPending()
+      if (r) { setSync(r); qc.invalidateQueries({ queryKey: ['checkins-today'] }) }
+      setWaiting(pending().length)
+    }
+    const up = () => { setOnline(true); doSync() }
+    const down = () => setOnline(false)
+    window.addEventListener('online', up); window.addEventListener('offline', down)
+    const age = cachedMembers().at
+    if (navigator.onLine && (!age || Date.now() - new Date(age).getTime() > 15 * 60_000)) refreshMemberCache().catch(() => undefined)
+    doSync()
+    const t = setInterval(() => { if (navigator.onLine) { doSync(); refreshMemberCache().catch(() => undefined) } }, 15 * 60_000)
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); clearInterval(t) }
+  }, [qc])
+
+  function offlineCheckIn(m: CachedMember | undefined) {
+    if (!m) { setResult({ ok: false, offline: true, reason: 'No internet, and this member is not in the saved list.' }); beep(false); return }
+    queueCheckIn(m)
+    setWaiting(pending().length)
+    const fine = ['active', 'expiring'].includes(m.status) && (!m.paid_until || m.paid_until >= new Date().toISOString().slice(0, 10))
+    setResult({ ok: true, offline: true, member: { ...m, plan: null },
+      reason: fine ? 'Saved on this device; it will sync when the internet is back.'
+        : `Saved, but their last known status was "${m.status}". Check before letting them in.` })
+    setMatches([]); setCode('')
+    beep(fine)
+  }
 
   const recent = useQuery({
     queryKey: ['checkins-today'],
@@ -41,7 +74,13 @@ export default function CheckIn() {
       setResult(r); setMatches([]); setCode('')
       if (r.ok) { qc.invalidateQueries({ queryKey: ['checkins-today'] }); beep(true) } else beep(false)
     } catch (e) {
-      setResult({ ok: false, reason: e instanceof Error ? e.message : String(e) })
+      if (isNetworkError(e)) {
+        setOnline(false)
+        const rows = cachedMembers().rows
+        offlineCheckIn(args.p_member ? rows.find((m) => m.id === args.p_member) : findOffline(args.p_code ?? '')[0])
+      } else {
+        setResult({ ok: false, reason: e instanceof Error ? e.message : String(e) })
+      }
     } finally {
       busy.current = false
       inputRef.current?.focus()
@@ -54,6 +93,11 @@ export default function CheckIn() {
     if (!t) return
     // A member code checks in at once; anything else searches by name or phone.
     if (/^[A-Za-z]+-?\d+$/.test(t)) return run({ p_code: t, p_method: 'manual' })
+    if (!navigator.onLine) {
+      const found = findOffline(t)
+      if (found.length === 1) return offlineCheckIn(found[0])
+      setMatches(found); setResult(null); return
+    }
     const clean = t.replace(/[,()%*]/g, ' ')
     const rows = await q(supabase.from('member_overview').select('id, name, code, phone, status')
       .or(`name.ilike.%${clean}%,phone.ilike.%${clean.replace(/\s/g, '')}%`).limit(8))
@@ -93,6 +137,20 @@ export default function CheckIn() {
   return (
     <>
       <PageHeader title="Check-in" subtitle="Scan the member's QR card, or type their code, name or phone." />
+      {(!online || waiting > 0) && (
+        <div className="mb-4 flex items-center gap-2 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn" role="status">
+          <WifiOff size={16} />
+          {!online ? 'No internet. Check-ins are saved on this device' : 'Sending saved check-ins'}
+          {waiting > 0 && ` (${waiting} waiting)`}.
+          {!online && cachedMembers().at && <span className="text-mute">Member list saved {dateTime(cachedMembers().at)}.</span>}
+        </div>
+      )}
+      {sync && (sync.synced > 0 || sync.refused.length > 0) && (
+        <Card className="mb-4" title="Offline check-ins sent" actions={<Button size="sm" variant="ghost" onClick={() => setSync(null)}>Dismiss</Button>}>
+          <p className="text-sm">{sync.synced} saved. {sync.refused.length > 0 && `${sync.refused.length} were refused by the rules:`}</p>
+          {sync.refused.map((r, i) => <div key={i} className="text-sm text-warn">{r.name} at {dateTime(r.at)}: {r.reason}</div>)}
+        </Card>
+      )}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Card>
@@ -109,7 +167,8 @@ export default function CheckIn() {
             {matches.length > 0 && (
               <div className="mt-3 divide-y divide-line rounded-lg border border-line">
                 {matches.map((m) => (
-                  <button key={m.id} className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-panel2" onClick={() => run({ p_member: m.id, p_method: 'manual' })}>
+                  <button key={m.id} className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-panel2"
+                    onClick={() => navigator.onLine ? run({ p_member: m.id, p_method: 'manual' }) : offlineCheckIn(cachedMembers().rows.find((c) => c.id === m.id))}>
                     <span><b>{m.name}</b> <span className="text-xs text-mute">{m.code} · {m.phone}</span></span><Badge>{m.status}</Badge>
                   </button>
                 ))}
@@ -120,12 +179,12 @@ export default function CheckIn() {
           {result && (
             <div className={cx('rounded-2xl border p-6 text-center', result.ok ? 'border-good/50 bg-good/10' : 'border-bad/50 bg-bad/10')} role="status">
               <div className={cx('text-3xl font-bold', result.ok ? 'text-good' : 'text-bad')}>
-                {result.ok ? (result.already ? 'Already in' : 'Welcome!') : 'Not allowed'}
+                {result.ok ? (result.already ? 'Already in' : result.offline ? 'Saved offline' : 'Welcome!') : 'Not allowed'}
               </div>
               {result.member && (
                 <div className="mt-2">
                   <Link to={`/members/${result.member.id}`} className="text-xl font-semibold hover:text-brand">{result.member.name}</Link>
-                  <div className="text-sm text-mute">{result.member.code} · {result.member.plan ?? 'no plan'} · till {date(result.member.paid_until)}</div>
+                  <div className="text-sm text-mute">{result.member.code} · {result.member.plan ?? (result.offline ? result.member.status : 'no plan')} · till {date(result.member.paid_until)}</div>
                   {result.member.due_paise > 0 && <div className="mt-1 text-warn">Balance due {money(result.member.due_paise)}</div>}
                 </div>
               )}

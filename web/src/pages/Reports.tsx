@@ -21,6 +21,7 @@ export default function Reports() {
   const [to, setTo] = useState(today())
   const coll = useQuery({ queryKey: ['collections', from, to], queryFn: () => rpc<Coll[]>('collections_report', { p_from: from, p_to: to }) })
   const pl = useQuery({ queryKey: ['pl', from, to], enabled: can('finance.read'), queryFn: () => rpc<{ revenue: Record<string, number>; revenue_total_paise: number; expenses: Record<string, number>; expenses_total_paise: number; net_paise: number }>('profit_and_loss', { p_from: from, p_to: to }) })
+  const leads = useQuery({ queryKey: ['lead-report', from, to], enabled: can('leads.read'), queryFn: () => rpc<{ source: string; leads: number; trials: number; won: number; lost: number; open: number; conversion_percent: number | null }[]>('lead_conversion_report', { p_from: from, p_to: to }) })
   const dues = useQuery({ queryKey: ['dues-list'], queryFn: async () => (await q(supabase.from('member_overview').select('id, name, code, phone, due_paise, paid_until').gt('due_paise', 0).order('due_paise', { ascending: false }))) as { id: string; name: string; code: string; phone: string; due_paise: number; paid_until: string | null }[] })
 
   const byMode = Object.entries((coll.data ?? []).reduce<Record<string, number>>((a, r) => ({ ...a, [r.mode]: (a[r.mode] ?? 0) + Number(r.amount_paise) }), {}))
@@ -51,7 +52,7 @@ export default function Reports() {
           <Card title="Profit and loss" actions={<Button size="sm" onClick={() => window.print()}>Print</Button>}>
             <div className="text-sm">
               <div className="mb-1 font-semibold">Revenue (cash received)</div>
-              {Object.entries(pl.data.revenue).map(([k, v]) => <div key={k} className="flex justify-between capitalize"><span>{k === 'plan' ? 'Memberships' : k}</span><span className="num">{money(v)}</span></div>)}
+              {Object.entries(pl.data.revenue).map(([k, v]) => <div key={k} className="flex justify-between capitalize"><span>{({ plan: 'Memberships', pt: 'Personal training', addon: 'Add-ons', admission: 'Admission fees', shop: 'Shop', refunds: 'Refunds' } as Record<string, string>)[k] ?? k}</span><span className="num">{money(v)}</span></div>)}
               <div className="flex justify-between border-t border-line py-1 font-semibold"><span>Total revenue</span><span className="num">{money(pl.data.revenue_total_paise)}</span></div>
               <div className="mt-3 mb-1 font-semibold">Expenses</div>
               {Object.entries(pl.data.expenses).map(([k, v]) => <div key={k} className="flex justify-between capitalize"><span>{k.replace('_', ' ')}</span><span className="num">{money(v)}</span></div>)}
@@ -59,6 +60,13 @@ export default function Reports() {
               <div className={`mt-2 flex justify-between text-base font-bold ${pl.data.net_paise < 0 ? 'text-bad' : 'text-good'}`}><span>Net</span><span className="num">{money(pl.data.net_paise)}</span></div>
               <p className="mt-2 text-xs text-mute">Equipment spread over months is counted in the monthly partner settlement, not here.</p>
             </div>
+          </Card>
+        )}
+        {can('leads.read') && (
+          <Card title="Enquiries and conversion">
+            <Table head={['Came from', 'Enquiries', 'Trials', 'Joined', 'Lost', 'Open', 'Joined %']} empty={leads.data?.length === 0 && <Empty>No enquiries in this period.</Empty>}>
+              {(leads.data ?? []).map((r) => <tr key={r.source} className="num"><Td className="capitalize">{r.source.replace('_', ' ')}</Td><Td>{r.leads}</Td><Td>{r.trials}</Td><Td>{r.won}</Td><Td>{r.lost}</Td><Td>{r.open}</Td><Td>{r.conversion_percent ?? 0}%</Td></tr>)}
+            </Table>
           </Card>
         )}
         <Card title={`Dues outstanding · ${money((dues.data ?? []).reduce((s, d) => s + d.due_paise, 0))}`}

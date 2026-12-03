@@ -2,7 +2,10 @@
 
 Admin portal for AlphaLand Unisex Gym, Pondicherry: members, plans and
 discounts, renewals, payments and invoices, QR check-in, expenses, partner
-settlements, staff and payroll, and reminders.
+settlements, staff and payroll, and reminders. Phase 2 adds enquiries and
+follow-ups, free trials, class booking, a shop with stock, an equipment log,
+member feedback, refunds, member import, offline check-in, a member self-service
+page, and optional Razorpay payment links and a WhatsApp inbox.
 
 Built to run for ₹0 a month: a static React app on **Cloudflare Pages** and
 **Supabase** (Postgres, logins, Edge Functions, scheduled jobs).
@@ -16,7 +19,7 @@ Built to run for ₹0 a month: a static React app on **Cloudflare Pages** and
 |---|---|---|
 | Web app | `web/` | React 19 + TypeScript + Vite + Tailwind, installable PWA. Talks to Supabase directly with supabase-js. |
 | Database | `supabase/migrations/` | Tables, Row Level Security on every table, money logic as Postgres functions. Money is stored in paise. |
-| Server functions | `supabase/functions/` | `invite-staff` (needs the secret key), `health` (uptime ping, keeps the project awake, sends queued email and push). |
+| Server functions | `supabase/functions/` | `invite-staff` (needs the secret key), `health` (uptime ping, keeps the project awake, sends queued email and push), `payment-link` and `razorpay-webhook` (online payments), `whatsapp-webhook` and `whatsapp-send` (inbox). Webhooks check the provider's signature. |
 | Schedules | pg_cron (in the migrations) | 09:00 IST reminders, recurring expense drafts on the 1st. |
 | Backups | `.github/workflows/backup.yml` | Nightly encrypted dump to Google Drive. |
 

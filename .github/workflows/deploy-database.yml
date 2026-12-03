@@ -31,3 +31,7 @@ jobs:
         run: |
           supabase functions deploy health --no-verify-jwt --project-ref "$PROJECT_REF"
           supabase functions deploy invite-staff --project-ref "$PROJECT_REF"
+          supabase functions deploy payment-link --project-ref "$PROJECT_REF"
+          supabase functions deploy whatsapp-send --project-ref "$PROJECT_REF"
+          supabase functions deploy razorpay-webhook --no-verify-jwt --project-ref "$PROJECT_REF"
+          supabase functions deploy whatsapp-webhook --no-verify-jwt --project-ref "$PROJECT_REF"

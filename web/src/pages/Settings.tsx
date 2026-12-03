@@ -4,6 +4,7 @@ import { Button, Card, ErrorBox, Field, Input, Notice, PageHeader, Select, Table
 import { useAuth } from '../lib/auth'
 import { dateTime, money, rupees, toPaise } from '../lib/format'
 import { useSettings } from '../lib/settings'
+import QRCode from 'qrcode'
 import { q, supabase } from '../lib/supabase'
 
 type Tab = 'business' | 'rules' | 'roles' | 'templates' | 'lists' | 'audit'
@@ -16,7 +17,15 @@ const LABELS: Record<string, string> = {
   renewal_days_before: 'Renewal reminders, days before the end', expired_days_after: 'Expired reminders, days after', dues_every_days: 'Dues reminder every N days (0 = off)',
   birthday: 'Birthday wishes', quiet_start: 'Quiet hours start', quiet_end: 'Quiet hours end',
   expense_approval_above_paise: 'Expenses above this need a partner (₹)', require_mfa: 'Two-step login for owner, partners and managers',
-  pt: 'Personal training', lockers: 'Lockers', shop: 'Shop', classes: 'Classes', gst: 'GST',
+  pt: 'Personal training', lockers: 'Lockers', shop: 'Shop', classes: 'Classes', gst: 'GST', leads: 'Enquiries', equipment: 'Equipment', feedback: 'Feedback',
+  credit_note: 'Credit note (refund) number format', trial_days: 'Free trial length (days)',
+  winback_days: 'Win-back list: expired within this many days', inactive_days: 'Churn risk: no visit for this many days',
+  booking_days_ahead: 'Members can book this many days ahead', cancel_hours_before: 'Members can cancel up to this many hours before', members_can_book: 'Members can book classes themselves',
+  allow_negative_stock: 'Allow selling with no stock recorded', default_gst_percent: 'Default GST % on products',
+  offline_max_days: 'Accept offline check-ins up to this many days old', self_checkin: 'Members can check themselves in with the gym QR', gym_qr_token: 'Gym QR code secret',
+  latitude: 'Gym latitude (for self check-in)', longitude: 'Gym longitude', radius_m: 'Members must be within this many metres',
+  enabled: 'Switched on', provider: 'Provider', fee_as_expense: 'Record gateway fees as expenses', link_expiry_days: 'Payment links expire after (days)', members_can_renew: 'Members can renew online',
+  phone_number_id: 'WhatsApp phone number ID (from Meta)', business_number: 'WhatsApp Business number',
 }
 const SECTIONS: { key: string; title: string; hint?: string }[] = [
   { key: 'membership', title: 'Membership rules' },
@@ -26,6 +35,12 @@ const SECTIONS: { key: string; title: string; hint?: string }[] = [
   { key: 'finance', title: 'Finance' },
   { key: 'security', title: 'Security' },
   { key: 'features', title: 'Modules' },
+  { key: 'retention', title: 'Retention lists' },
+  { key: 'classes', title: 'Classes' },
+  { key: 'shop', title: 'Shop' },
+  { key: 'checkin', title: 'Check-in', hint: 'For self check-in, print the gym QR code below and put it at the entrance. Add the gym location to stop check-ins from home.' },
+  { key: 'online_payments', title: 'Online payments (Razorpay)', hint: 'Switch on after the Razorpay keys are added as Supabase secrets (docs/SETUP.md, step 10). Razorpay keeps about 2% per payment.' },
+  { key: 'whatsapp_api', title: 'WhatsApp inbox', hint: 'Needs a WhatsApp Business API number (docs/SETUP.md, step 12). The one-tap WhatsApp links work without it.' },
 ]
 
 export default function Settings() {
@@ -41,12 +56,34 @@ export default function Settings() {
         ...(can('audit.read') ? [{ value: 'audit' as Tab, label: 'Audit log' }] : []),
       ]} />
       {tab === 'business' && <Business />}
-      {tab === 'rules' && <div className="grid gap-4 lg:grid-cols-2">{SECTIONS.map((s) => <JsonSection key={s.key} sKey={s.key} title={s.title} hint={s.hint} />)}</div>}
+      {tab === 'rules' && <div className="grid gap-4 lg:grid-cols-2">{SECTIONS.map((s) => <JsonSection key={s.key} sKey={s.key} title={s.title} hint={s.hint} />)}<GymQr /></div>}
       {tab === 'roles' && <Roles />}
       {tab === 'templates' && <Templates />}
       {tab === 'lists' && <Lists />}
       {tab === 'audit' && <Audit />}
     </>
+  )
+}
+
+// The QR code members scan at the entrance to check themselves in.
+function GymQr() {
+  const s = useSettings()
+  const token = String(s.data?.checkin?.gym_qr_token ?? '')
+  const url = `${window.location.origin}/me?checkin=${token}`
+  const [src, setSrc] = useState('')
+  useEffect(() => { if (token) QRCode.toDataURL(url, { margin: 1, width: 600 }).then(setSrc) }, [token, url])
+  if (!token) return null
+  return (
+    <Card title="Gym check-in QR">
+      <div className="flex flex-wrap items-center gap-4">
+        {src && <img src={src} alt="Gym check-in QR code" className="h-40 w-40 rounded bg-white p-1" />}
+        <div className="space-y-2 text-sm text-mute">
+          <p>Members scan this with their phone camera, sign in once, and are checked in. It works only when self check-in is switched on above.</p>
+          <p>If a printed copy is misused, change the secret above and print the new code.</p>
+          {src && <a href={src} download="gym-checkin-qr.png"><Button size="sm">Download to print</Button></a>}
+        </div>
+      </div>
+    </Card>
   )
 }
 
@@ -100,7 +137,10 @@ function JsonSection({ sKey: k, title, hint }: { sKey: string; title: string; hi
       </div>
       <ErrorBox error={msg instanceof Error ? msg : null} />
       {msg === 'ok' && <div className="mt-2"><Notice tone="good">Saved.</Notice></div>}
-      <Button variant="primary" className="mt-3" onClick={async () => { try { await save(v); setMsg('ok') } catch (e) { setMsg(e) } }}>Save</Button>
+      <Button variant="primary" className="mt-3" onClick={async () => {
+        // An emptied box means "not set", not an empty text.
+        try { await save(Object.fromEntries(Object.entries(v).map(([f, x]) => [f, x === '' ? null : x]))); setMsg('ok') } catch (e) { setMsg(e) }
+      }}>Save</Button>
     </Card>
   )
 }

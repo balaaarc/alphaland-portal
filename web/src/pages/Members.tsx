@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { Plus, Search } from 'lucide-react'
+import { Plus, Search, Upload } from 'lucide-react'
 import MemberForm from '../components/MemberForm'
 import { Badge, Button, Card, Empty, ErrorBox, Input, Modal, PageHeader, Select, Table, Td } from '../components/ui'
 import { useAuth } from '../lib/auth'
@@ -48,7 +48,11 @@ export default function Members() {
 
   return (
     <>
-      <PageHeader title="Members" actions={can('members.write') && <Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} /> Add member</Button>} />
+      <PageHeader title="Members" actions={<>
+        {can('members.import') && <Button onClick={() => nav('/members/import')}><Upload size={16} /> Import</Button>}
+        {can('members.read') && <Button onClick={() => nav('/members/retention')}>Win-back list</Button>}
+        {can('members.write') && <Button variant="primary" onClick={() => setAdding(true)}><Plus size={16} /> Add member</Button>}
+      </>} />
       <Card>
         <form className="mb-4 flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); apply({ q: text }) }}>
           <div className="relative min-w-[220px] flex-1">

@@ -140,3 +140,56 @@ select '00000000-0000-4000-d000-000000000003', d::date, case when extract(day fr
 from generate_series(date_trunc('month', app.today()), app.today(), interval '1 day') d;
 
 select public.queue_daily_reminders();
+
+-- Phase 2 sample data (placeholders): modules on, enquiries, classes, shop,
+-- equipment and feedback. Nothing here adds money, so the sample settlement
+-- above is unchanged.
+update public.settings set value = value || '{"classes": true, "shop": true}' where key = 'features';
+
+insert into public.leads (name, phone, source, interested_plan_id, status, next_follow_up, notes, created_at) values
+('Divya Raman', '9500000101', 'instagram', '00000000-0000-4000-a000-000000000005', 'new', app.today(), 'Asked about women''s batch timings', now() - interval '1 day'),
+('Suresh Babu', '9500000102', 'walk_in', '00000000-0000-4000-a000-000000000002', 'contacted', app.today(), 'Will come with a friend', now() - interval '4 days'),
+('Nisha Paul', '9500000103', 'referral', '00000000-0000-4000-a000-000000000001', 'contacted', app.today() + 2, null, now() - interval '6 days'),
+('Arun Kumar', '9500000104', 'google', null, 'lost', null, 'Found it too far', now() - interval '20 days');
+update public.leads set lost_reason = 'distance' where phone = '9500000104';
+select public.start_trial(id, 3) from public.leads where phone = '9500000103';
+insert into public.lead_followups (lead_id, outcome, next_follow_up)
+select id, 'Called, interested in 3 months', app.today() from public.leads where phone = '9500000102';
+
+insert into public.classes (name, trainer_id, weekday, start_time, duration_minutes, capacity, room) values
+('Zumba', '00000000-0000-4000-d000-000000000003', 1, '07:00', 45, 15, 'Studio'),
+('Zumba', '00000000-0000-4000-d000-000000000003', 3, '07:00', 45, 15, 'Studio'),
+('Yoga', null, 2, '06:30', 60, 12, 'Studio'),
+('Yoga', null, 4, '06:30', 60, 12, 'Studio'),
+('HIIT', '00000000-0000-4000-d000-000000000003', 6, '18:00', 40, 10, 'Floor');
+
+insert into public.products (id, name, category, price_paise, gst_percent, reorder_level) values
+('00000000-0000-4000-e000-000000000001', 'Whey protein 1 kg', 'supplements', 320000, 18, 3),
+('00000000-0000-4000-e000-000000000002', 'Protein shake (single)', 'drinks', 12000, 5, 10),
+('00000000-0000-4000-e000-000000000003', 'AlphaLand T-shirt', 'merchandise', 49900, 5, 5),
+('00000000-0000-4000-e000-000000000004', 'Shaker bottle', 'accessories', 29900, 18, 5);
+-- Opening stock is counted, not bought, so it adds no expense to the sample month.
+select public.stock_adjust(id, n, 'Opening stock')
+from (values ('00000000-0000-4000-e000-000000000001'::uuid, 8), ('00000000-0000-4000-e000-000000000002'::uuid, 40),
+             ('00000000-0000-4000-e000-000000000003'::uuid, 4), ('00000000-0000-4000-e000-000000000004'::uuid, 12)) v(id, n);
+do $$ begin
+  -- Sample buying prices for the margin report.
+  perform set_config('app.stock_change', 'on', true);
+  update public.products set cost_paise = v.c from (values ('00000000-0000-4000-e000-000000000001'::uuid, 240000), ('00000000-0000-4000-e000-000000000002'::uuid, 6000),
+    ('00000000-0000-4000-e000-000000000003'::uuid, 22000), ('00000000-0000-4000-e000-000000000004'::uuid, 12000)) v(id, c)
+  where products.id = v.id;
+  perform set_config('app.stock_change', 'off', true);
+end $$;
+
+insert into public.equipment (name, category, brand, location, purchased_on, warranty_until, service_every_days, last_serviced_on, status) values
+('Treadmill 1', 'cardio', 'Sample brand', 'Cardio area', app.today() - 400, app.today() + 330, 90, app.today() - 85, 'working'),
+('Treadmill 2', 'cardio', 'Sample brand', 'Cardio area', app.today() - 20, app.today() + 710, 90, null, 'working'),
+('Leg press', 'strength', 'Sample brand', 'Strength area', app.today() - 700, app.today() - 335, 120, app.today() - 60, 'working'),
+('Cable crossover', 'strength', 'Sample brand', 'Strength area', app.today() - 500, null, 180, app.today() - 100, 'broken');
+insert into public.equipment_logs (equipment_id, kind, description)
+select id, 'breakdown', 'Left cable frayed, taped off' from public.equipment where name = 'Cable crossover';
+
+insert into public.feedback (member_id, kind, category, rating, message, status) values
+((select id from public.members where phone = '9000000002'), 'complaint', 'cleanliness', 2, 'Changing room was not cleaned in the evening.', 'open'),
+((select id from public.members where phone = '9000000005'), 'suggestion', 'timing', null, 'Please open at 5 AM on weekdays.', 'in_progress'),
+((select id from public.members where phone = '9000000007'), 'praise', 'staff', 5, 'Karthik is a great trainer!', 'resolved');

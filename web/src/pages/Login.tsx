@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Button, ErrorBox, Field, Input, Notice } from '../components/ui'
 import { useAuth } from '../lib/auth'
-import { supabase } from '../lib/supabase'
+import { rpc, supabase } from '../lib/supabase'
 
 // Invite and password-reset links land here with a session; remember that
 // before Supabase clears the URL so we can ask for a new password.
@@ -19,6 +19,57 @@ function Shell({ children }: { children: React.ReactNode }) {
 }
 
 export default function Login() {
+  const [member, setMember] = useState(() => new URLSearchParams(window.location.search).has('checkin') || window.location.pathname.startsWith('/me'))
+  if (member) return <MemberLogin onStaff={() => setMember(false)} />
+  return <StaffLogin onMember={() => setMember(true)} />
+}
+
+// Members sign in without a password: a one-time code or link by email.
+function MemberLogin({ onStaff }: { onStaff: () => void }) {
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [sent, setSent] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [busy, setBusy] = useState(false)
+  async function send(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setError(null)
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim(), options: { emailRedirectTo: window.location.origin + '/me' + window.location.search } })
+    if (error) setError(error); else setSent(true)
+    setBusy(false)
+  }
+  async function verify(e: FormEvent) {
+    e.preventDefault()
+    setBusy(true); setError(null)
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
+    if (error) setError(new Error('That code did not work. Check it, or ask for a new one.'))
+    setBusy(false)
+  }
+  return (
+    <Shell>
+      <h1 className="mb-1 text-xl font-semibold">Member sign in</h1>
+      <p className="mb-4 text-sm text-mute">Use the email you gave at the front desk.</p>
+      {!sent ? (
+        <form onSubmit={send} className="space-y-3">
+          <Field label="Email"><Input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
+          <ErrorBox error={error} />
+          <Button variant="primary" className="w-full" disabled={busy}>{busy ? 'Sending…' : 'Email me a sign-in code'}</Button>
+        </form>
+      ) : (
+        <form onSubmit={verify} className="space-y-3">
+          <Notice tone="good">We sent an email to {email}. Tap the link in it, or type the code here.</Notice>
+          <Field label="Code"><Input inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></Field>
+          <ErrorBox error={error} />
+          <Button variant="primary" className="w-full" disabled={busy || code.length < 6}>Sign in</Button>
+          <button type="button" className="w-full text-center text-sm text-mute hover:text-ink" onClick={() => setSent(false)}>Use another email</button>
+        </form>
+      )}
+      <button type="button" className="mt-4 w-full text-center text-sm text-mute hover:text-ink" onClick={onStaff}>Staff sign in</button>
+    </Shell>
+  )
+}
+
+function StaffLogin({ onMember }: { onMember: () => void }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<unknown>(null)
@@ -52,6 +103,7 @@ export default function Login() {
         <Button variant="primary" className="w-full" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</Button>
         <button type="button" className="w-full text-center text-sm text-mute hover:text-ink" onClick={reset}>Forgot password?</button>
       </form>
+      <button type="button" className="mt-4 w-full rounded-lg border border-line py-2 text-sm hover:border-mute" onClick={onMember}>I'm a member</button>
     </Shell>
   )
 }
@@ -137,12 +189,19 @@ export function MfaGate() {
 }
 
 export function NotStaff() {
-  const { signOut, me } = useAuth()
+  const { signOut, refresh } = useAuth()
+  const [checking, setChecking] = useState(true)
+  // A member signing in for the first time: link the login to their record by email.
+  useEffect(() => {
+    rpc<{ linked: boolean }>('claim_membership').then((r) => (r.linked ? refresh() : setChecking(false))).catch(() => setChecking(false))
+  }, [refresh])
+  if (checking) return <Shell><p className="text-center text-mute">Signing you in…</p></Shell>
   return (
     <Shell>
-      <h1 className="mb-2 text-xl font-semibold">No staff access</h1>
+      <h1 className="mb-2 text-xl font-semibold">Account not found</h1>
       <p className="mb-4 text-sm text-mute">
-        {me?.member ? 'This login belongs to a member. The member page is coming with the app.' : 'This login is not linked to a staff account yet. Ask the owner to add you under Staff.'}
+        This email is not on a member or staff record yet. Members: ask the front desk to add this email to your membership, then sign in again.
+        Staff: ask the owner to add you under Staff.
       </p>
       <Button className="w-full" onClick={signOut}>Sign out</Button>
     </Shell>

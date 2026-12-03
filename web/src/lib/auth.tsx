@@ -33,9 +33,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(data.session)
     if (data.session) {
       try {
-        setMe(await rpc<Whoami>('whoami'))
+        const w = await rpc<Whoami>('whoami')
+        setMe(w)
+        try { localStorage.setItem('whoami', JSON.stringify(w)) } catch { /* private mode */ }
       } catch {
-        setMe(null)
+        // Offline: keep working with the last known role for the same login.
+        let cached: Whoami | null = null
+        try { cached = JSON.parse(localStorage.getItem('whoami') ?? 'null') } catch { /* ignore */ }
+        setMe(cached && cached.user_id === data.session.user.id ? cached : null)
       }
     } else {
       setMe(null)
@@ -57,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const can = useCallback((perm: string) => Boolean(me?.permissions.includes(perm)), [me])
   const signOut = useCallback(async () => {
     await supabase.auth.signOut()
+    try { localStorage.removeItem('whoami'); localStorage.removeItem('offline-members') } catch { /* ignore */ }
     setMe(null)
     setSession(null)
   }, [])
