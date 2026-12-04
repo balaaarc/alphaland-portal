@@ -23,15 +23,18 @@ jobs:
       - uses: actions/checkout@v4
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
-      - run: supabase link --project-ref "$PROJECT_REF"
+          # Pinned: CLI 3 made the local database the default target, so every hosted command
+          # below names --remote and passes --yes (the run itself is the go-ahead).
+          version: 3.4.0
+      - run: supabase link "$PROJECT_REF"
       - name: Apply migrations
-        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+        # SUPABASE_DB_PASSWORD is read from the environment for the linked project.
+        run: supabase db push --remote --yes
       - name: Deploy Edge Functions
         run: |
-          supabase functions deploy health --no-verify-jwt --project-ref "$PROJECT_REF"
-          supabase functions deploy invite-staff --project-ref "$PROJECT_REF"
-          supabase functions deploy payment-link --project-ref "$PROJECT_REF"
-          supabase functions deploy whatsapp-send --project-ref "$PROJECT_REF"
-          supabase functions deploy razorpay-webhook --no-verify-jwt --project-ref "$PROJECT_REF"
-          supabase functions deploy whatsapp-webhook --no-verify-jwt --project-ref "$PROJECT_REF"
+          supabase functions deploy health --no-verify-jwt --remote="$PROJECT_REF" --yes
+          supabase functions deploy invite-staff --remote="$PROJECT_REF" --yes
+          supabase functions deploy payment-link --remote="$PROJECT_REF" --yes
+          supabase functions deploy whatsapp-send --remote="$PROJECT_REF" --yes
+          supabase functions deploy razorpay-webhook --no-verify-jwt --remote="$PROJECT_REF" --yes
+          supabase functions deploy whatsapp-webhook --no-verify-jwt --remote="$PROJECT_REF" --yes

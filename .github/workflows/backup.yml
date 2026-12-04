@@ -25,14 +25,14 @@ jobs:
           done
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.4.0
       - name: Dump database
         run: |
           set -euo pipefail
           mkdir -p dump
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/roles.sql --role-only
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/schema.sql
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f dump/data.sql --use-copy --data-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f dump/roles.sql --role-only
+          supabase db dump --remote="$SUPABASE_DB_URL" -f dump/schema.sql
+          supabase db dump --remote="$SUPABASE_DB_URL" -f dump/data.sql --use-copy --data-only
           ls -la dump
       - name: Encrypt
         run: |

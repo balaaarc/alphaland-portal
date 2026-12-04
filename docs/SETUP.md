@@ -42,6 +42,9 @@ The easiest way is the GitHub workflow that is already in the repository.
 4. Staging only: open the staging project's **SQL Editor**, paste the contents
    of `supabase/seed.sql` and run it. This loads sample members, plans,
    partners and staff so you can try everything. Do **not** run it on production.
+5. Production only, optional: to start with the sample plans and discounts (and no
+   test members), paste and run `supabase/starter-plans.sql` in the production
+   **SQL Editor**. Change the prices in the portal before the desk sells anything.
 
 ## 3. Your owner login
 
