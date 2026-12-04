@@ -13,6 +13,7 @@ Built to run for ₹0 a month: a static React app on **Cloudflare Pages** and
 - **Live address:** <https://admin.alphaland.co.in> (members sign in at the same address)
 - **Setup for going live:** [docs/SETUP.md](docs/SETUP.md)
 - **Deploying, restoring, rotating keys:** [docs/RUNBOOK.md](docs/RUNBOOK.md)
+- **Working on the code (people and Claude):** [CONTRIBUTING.md](CONTRIBUTING.md), [CLAUDE.md](CLAUDE.md)
 
 ## How it is built
 
