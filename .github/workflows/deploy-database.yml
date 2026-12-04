@@ -21,7 +21,7 @@ jobs:
       PROJECT_REF: ${{ vars.SUPABASE_PROJECT_REF }}
     steps:
       - uses: actions/checkout@v4
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           # Pinned: CLI 3 made the local database the default target, so every hosted command
           # below names --remote and passes --yes (the run itself is the go-ahead).
