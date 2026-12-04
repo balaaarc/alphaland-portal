@@ -216,3 +216,30 @@ the member's last message are free.
    - Subscribe to the `messages` field
 4. Portal **Settings → Rules → WhatsApp inbox**: turn it on and enter the phone
    number ID. **Inbox** then appears in the menu.
+
+## 13. Member Android app (phase 3)
+
+The app is built for free on GitHub; you only pay when publishing to Google Play.
+
+1. In GitHub, **Settings → Environments → staging**, add a variable `SUPABASE_ANON_KEY`
+   with the staging publishable key. Do the same in **production** with the prod key.
+2. **Actions → Android app → Run workflow**, choose staging. After about 15 minutes,
+   download the `alphaland-member-…` file at the bottom of the run, unzip it and open
+   the `.apk` on an Android phone to install a test copy.
+3. Phone reminders (optional, free): create a project at
+   <https://console.firebase.google.com>, add an **Android app** with package name
+   `in.alphalandgym.member`, and download `google-services.json`.
+   - In GitHub, add its whole contents as the environment secret `GOOGLE_SERVICES_JSON`.
+   - In Firebase, **Project settings → Service accounts → Generate new private key**.
+     In each Supabase project, **Edge Functions → Secrets**, add the whole file as
+     `FIREBASE_SERVICE_ACCOUNT`.
+   - Rebuild the app. Members then get a "Reminders on this phone" switch under **More**.
+4. Publishing (when you're ready): buy a Google Play developer account (US$25 once).
+   - Make an upload key once on any computer with Java:
+     `keytool -genkeypair -v -keystore upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`.
+     Keep the file and passwords in your password manager.
+   - Add the production environment secrets `ANDROID_KEYSTORE_BASE64` (the output of
+     `base64 -w0 upload.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`upload`)
+     and `ANDROID_KEY_PASSWORD`.
+   - Run the workflow for production and upload the `.aab` file in the Play Console.
+

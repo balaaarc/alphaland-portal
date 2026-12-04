@@ -1,10 +1,11 @@
 // Called every 5 minutes by UptimeRobot (free). It:
 //  1. runs a real database query, which keeps the free Supabase project from pausing
-//  2. sends queued email and web-push reminders (outside quiet hours)
+//  2. sends queued email and push reminders (browser push and the Android app), outside quiet hours
 // Deploy with --no-verify-jwt. If HEALTH_KEY is set, callers must add ?key=...
 import { createClient } from 'npm:@supabase/supabase-js@2.120.0'
 import webpush from 'npm:web-push@3.6.7'
 import { json } from '../_shared/cors.ts'
+import { fcmConfigured, sendFcm } from '../_shared/fcm.ts'
 import { SERVICE_KEY, SUPABASE_URL } from '../_shared/keys.ts'
 
 const admin = createClient(SUPABASE_URL, SERVICE_KEY, { auth: { persistSession: false } })
@@ -41,6 +42,7 @@ Deno.serve(async (req) => {
   const vapidPublic = Deno.env.get('VAPID_PUBLIC_KEY')
   const vapidPrivate = Deno.env.get('VAPID_PRIVATE_KEY')
   if (vapidPublic && vapidPrivate) webpush.setVapidDetails(`mailto:${Deno.env.get('MAIL_FROM') ?? 'admin@example.com'}`, vapidPublic, vapidPrivate)
+  const fcm = fcmConfigured()
   const from = { name: cfg.business?.name ?? 'AlphaLand Gym', email: Deno.env.get('MAIL_FROM') ?? '' }
 
   const { data: queue } = await admin.from('notifications').select('id, member_id, channel, to_address, subject, body, attempts')
@@ -54,13 +56,20 @@ Deno.serve(async (req) => {
         await sendEmail(n.to_address, n.subject ?? from.name, n.body, from)
         sent.email++
       } else {
-        if (!vapidPublic || !vapidPrivate) throw new Error('VAPID keys not set')
-        const { data: subs } = await admin.from('push_subscriptions').select('id, endpoint, keys').eq('member_id', n.member_id)
+        const { data: subs } = await admin.from('push_subscriptions').select('id, kind, endpoint, keys').eq('member_id', n.member_id)
         let delivered = 0
         for (const s of subs ?? []) {
           try {
-            await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ title: n.subject, body: n.body, url: '/me' }))
-            delivered++
+            if (s.kind === 'fcm') {
+              // Member Android app, through Firebase.
+              if (!fcm) continue
+              if (await sendFcm(fcm, s.endpoint, n.subject ?? from.name, n.body) === 'gone') await admin.from('push_subscriptions').delete().eq('id', s.id)
+              else delivered++
+            } else {
+              if (!vapidPublic || !vapidPrivate) continue
+              await webpush.sendNotification({ endpoint: s.endpoint, keys: s.keys }, JSON.stringify({ title: n.subject, body: n.body, url: '/me' }))
+              delivered++
+            }
           } catch (e) {
             const code = (e as { statusCode?: number }).statusCode
             if (code === 404 || code === 410) await admin.from('push_subscriptions').delete().eq('id', s.id)
