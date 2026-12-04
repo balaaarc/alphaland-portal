@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Camera, CameraOff, WifiOff } from 'lucide-react'
-import { Badge, Button, Card, Empty, Input, PageHeader, Table, Td, cx } from '../components/ui'
+import { Camera, CameraOff, CheckCircle2, ScanLine, WifiOff, XCircle } from 'lucide-react'
+import { Avatar, Badge, Button, Card, Empty, Input, PageHeader, Table, Td, cx } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { date, dateTime, money } from '../lib/format'
 import { cachedMembers, findOffline, isNetworkError, pending, queueCheckIn, refreshMemberCache, syncPending, type CachedMember, type SyncResult } from '../lib/offline'
@@ -138,7 +138,7 @@ export default function CheckIn() {
     <>
       <PageHeader title="Check-in" subtitle="Scan the member's QR card, or type their code, name or phone." />
       {(!online || waiting > 0) && (
-        <div className="mb-4 flex items-center gap-2 rounded-lg border border-warn/40 bg-warn/10 px-3 py-2 text-sm text-warn" role="status">
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-warn/40 bg-warn/10 px-3.5 py-2.5 text-sm text-warn backdrop-blur-md" role="status">
           <WifiOff size={16} />
           {!online ? 'No internet. Check-ins are saved on this device' : 'Sending saved check-ins'}
           {waiting > 0 && ` (${waiting} waiting)`}.
@@ -154,9 +154,12 @@ export default function CheckIn() {
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="space-y-4">
           <Card>
-            <form onSubmit={submit} className="flex gap-2">
-              <Input ref={inputRef} autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="ALG-0001, name or phone" aria-label="Member code, name or phone" />
-              <Button variant="primary">Check in</Button>
+            <form onSubmit={submit} className="flex flex-col gap-2 sm:flex-row">
+              <div className="relative flex-1">
+                <ScanLine size={20} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-brand" />
+                <Input ref={inputRef} autoFocus value={code} onChange={(e) => setCode(e.target.value)} placeholder="ALG-0001, name or phone" aria-label="Member code, name or phone" className="h-14! pl-12 text-lg" />
+              </div>
+              <Button variant="primary" className="h-14! px-6 text-base">Check in</Button>
             </form>
             {scanSupported && (
               <div className="mt-3">
@@ -165,7 +168,7 @@ export default function CheckIn() {
               </div>
             )}
             {matches.length > 0 && (
-              <div className="mt-3 divide-y divide-line rounded-lg border border-line">
+              <div className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-panel2">
                 {matches.map((m) => (
                   <button key={m.id} className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-panel2"
                     onClick={() => navigator.onLine ? run({ p_member: m.id, p_method: 'manual' }) : offlineCheckIn(cachedMembers().rows.find((c) => c.id === m.id))}>
@@ -177,24 +180,30 @@ export default function CheckIn() {
           </Card>
 
           {result && (
-            <div className={cx('rounded-2xl border p-6 text-center', result.ok ? 'border-good/50 bg-good/10' : 'border-bad/50 bg-bad/10')} role="status">
-              <div className={cx('text-3xl font-bold', result.ok ? 'text-good' : 'text-bad')}>
+            <div className={cx('glass animate-rise relative overflow-hidden rounded-3xl p-6 text-center sm:p-8', result.ok ? 'border-good/40!' : 'border-bad/40!')} role="status">
+              <div aria-hidden className={cx('pointer-events-none absolute -top-16 left-1/2 h-48 w-72 -translate-x-1/2 rounded-full blur-3xl', result.ok ? 'bg-good/25' : 'bg-bad/25')} />
+              <div className={cx('relative mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full border', result.ok ? 'border-good/40 bg-good/15 text-good' : 'border-bad/40 bg-bad/15 text-bad')}>
+                {result.ok ? <CheckCircle2 size={34} /> : <XCircle size={34} />}
+              </div>
+              <div className={cx('relative font-display text-5xl font-extrabold uppercase italic', result.ok ? 'text-good' : 'text-bad')}>
                 {result.ok ? (result.already ? 'Already in' : result.offline ? 'Saved offline' : 'Welcome!') : 'Not allowed'}
               </div>
               {result.member && (
-                <div className="mt-2">
+                <div className="relative mt-3">
                   <Link to={`/members/${result.member.id}`} className="text-xl font-semibold hover:text-brand">{result.member.name}</Link>
                   <div className="text-sm text-mute">{result.member.code} · {result.member.plan ?? (result.offline ? result.member.status : 'no plan')} · till {date(result.member.paid_until)}</div>
-                  {result.member.due_paise > 0 && <div className="mt-1 text-warn">Balance due {money(result.member.due_paise)}</div>}
+                  {result.member.due_paise > 0 && <div className="mt-2 inline-block rounded-xl border border-warn/30 bg-warn/10 px-3 py-1 text-sm font-semibold text-warn">Balance due {money(result.member.due_paise)}</div>}
                 </div>
               )}
-              {result.reason && <div className="mt-2 text-sm">{result.reason}</div>}
-              {!result.ok && result.can_override && result.member && (
-                <Button className="mt-3" onClick={() => run({ p_member: result.member!.id, p_method: 'manual', p_override: true })}>Let in anyway</Button>
-              )}
-              {!result.ok && result.member && can('sales.create') && (
-                <Link to={`/members/${result.member.id}?sell=1`}><Button variant="primary" className="mt-3 ml-2">Renew now</Button></Link>
-              )}
+              {result.reason && <div className="relative mt-2 text-sm">{result.reason}</div>}
+              <div className="relative">
+                {!result.ok && result.can_override && result.member && (
+                  <Button className="mt-4" onClick={() => run({ p_member: result.member!.id, p_method: 'manual', p_override: true })}>Let in anyway</Button>
+                )}
+                {!result.ok && result.member && can('sales.create') && (
+                  <Link to={`/members/${result.member.id}?sell=1`}><Button variant="primary" className="mt-4 ml-2">Renew now</Button></Link>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -204,7 +213,7 @@ export default function CheckIn() {
             {(recent.data ?? []).map((a) => (
               <tr key={a.id}>
                 <Td className="whitespace-nowrap text-mute">{dateTime(a.checked_in_at).split(', ')[1]}</Td>
-                <Td><Link to={`/members/${a.members.id}`} className="font-medium">{a.members.name}</Link> <span className="text-xs text-mute">{a.members.code}</span></Td>
+                <Td><Link to={`/members/${a.members.id}`} className="flex items-center gap-2.5"><Avatar name={a.members.name} size="sm" /><span><span className="block font-medium">{a.members.name}</span><span className="text-xs text-mute">{a.members.code}</span></span></Link></Td>
                 <Td>{a.overridden && <Badge tone="pending">override</Badge>} <span className="text-xs uppercase text-mute">{a.method}</span></Td>
               </tr>
             ))}

@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useSearchParams } from 'react-router-dom'
 import QRCode from 'qrcode'
 import { Bell, BellOff, LogOut, Moon, Sun } from 'lucide-react'
-import { Badge, Button, Card, Empty, ErrorBox, Field, Notice, Select, Textarea, cx } from '../components/ui'
+import { Badge, Button, Card, Empty, ErrorBox, Field, Notice, Select, Textarea, cx, Brand } from '../components/ui'
 import { useTheme } from '../components/Layout'
 import { useAuth } from '../lib/auth'
 import { addDays, date, dateTime, money, today } from '../lib/format'
@@ -30,7 +30,7 @@ export default function MemberHome() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-5">
       <header className="mb-5 flex items-center justify-between">
-        <img src="/wordmark.jpg" alt={c?.business.name ?? 'AlphaLand'} className="h-9 rounded" />
+        <Brand compact />
         <div className="flex gap-1">
           <button onClick={toggle} className="rounded-lg p-2 text-mute hover:text-ink" aria-label="Switch theme">{theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}</button>
           <button onClick={signOut} className="rounded-lg p-2 text-mute hover:text-ink" aria-label="Sign out"><LogOut size={18} /></button>

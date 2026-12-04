@@ -5,7 +5,7 @@ import QRCode from 'qrcode'
 import { MessageCircle, Pencil, QrCode, ScanLine, ShoppingCart, Snowflake, Wallet } from 'lucide-react'
 import MemberForm, { type MemberRow } from '../components/MemberForm'
 import SellPlan from '../components/SellPlan'
-import { Badge, Button, Card, Empty, ErrorBox, Field, Input, Loading, Modal, Notice, Select, Table, Tabs, Td, Textarea } from '../components/ui'
+import { Avatar, Badge, Button, Card, Empty, ErrorBox, Field, Input, Loading, Modal, Notice, Select, Table, Tabs, Td, Textarea } from '../components/ui'
 import { useAuth } from '../lib/auth'
 import { addDays, date, dateTime, money, rupees, today, toPaise, whatsappLink } from '../lib/format'
 import { callFunction } from '../lib/functions'
@@ -61,22 +61,26 @@ export default function MemberProfile() {
 
   return (
     <>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold">{mem.name}</h1>
-            <Badge>{mem.status}</Badge>
-          </div>
-          <div className="mt-1 text-sm text-mute">
-            {mem.code} · {mem.phone}{mem.email ? ` · ${mem.email}` : ''} · joined {date(mem.created_at)}
-          </div>
-          <div className="mt-1 text-sm">
-            {mem.current_plan_name ? <>On <b>{mem.current_plan_name}</b></> : 'No current plan'}
-            {mem.paid_until && <> · paid until <b>{date(mem.paid_until)}</b></>}
-            {mem.due_paise > 0 && <> · <span className="text-warn">due {money(mem.due_paise)}</span></>}
+      <section className="glass animate-rise relative mb-6 overflow-hidden rounded-3xl p-5 sm:p-6">
+        <div aria-hidden className="pointer-events-none absolute -top-20 -right-10 h-56 w-56 rounded-full bg-brand/20 blur-3xl" />
+        <div className="relative flex flex-wrap items-start gap-4 sm:gap-5">
+          <Avatar name={mem.name} size="lg" />
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-4xl leading-none font-extrabold uppercase italic">{mem.name}</h1>
+              <Badge>{mem.status}</Badge>
+            </div>
+            <div className="mt-2 text-sm text-mute">
+              {mem.code} · {mem.phone}{mem.email ? ` · ${mem.email}` : ''} · joined {date(mem.created_at)}
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              <span className="rounded-xl border border-line bg-panel2 px-3 py-1.5">{mem.current_plan_name ? <>On <b>{mem.current_plan_name}</b></> : 'No current plan'}</span>
+              {mem.paid_until && <span className="rounded-xl border border-line bg-panel2 px-3 py-1.5">Paid until <b>{date(mem.paid_until)}</b></span>}
+              {mem.due_paise > 0 && <span className="rounded-xl border border-warn/30 bg-warn/10 px-3 py-1.5 text-warn">Due <b>{money(mem.due_paise)}</b></span>}
+            </div>
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="relative mt-5 flex flex-wrap gap-2">
           {can('sales.create') && <Button variant="primary" onClick={() => setModal('sell')}><ShoppingCart size={16} /> {mem.paid_until ? 'Renew / sell' : 'Sell plan'}</Button>}
           {can('payments.create') && openInv.length > 0 && <Button onClick={() => setModal('pay')}><Wallet size={16} /> Collect dues</Button>}
           {can('attendance.write') && <Button onClick={checkIn}><ScanLine size={16} /> Check in</Button>}
@@ -85,7 +89,7 @@ export default function MemberProfile() {
           <Button onClick={() => setModal('qr')}><QrCode size={16} /> QR card</Button>
           {can('members.write') && <Button onClick={() => setModal('edit')}><Pencil size={16} /> Edit</Button>}
         </div>
-      </div>
+      </section>
 
       <Tabs<Tab> value={tab} onChange={setTab} tabs={[
         { value: 'plans', label: 'Plans' }, { value: 'payments', label: 'Invoices & payments' }, { value: 'visits', label: 'Visits' },
@@ -98,7 +102,7 @@ export default function MemberProfile() {
             {(subs.data ?? []).map((s) => (
               <tr key={s.id}>
                 <Td className="font-medium">{s.plans.name}
-                  {s.subscription_freezes.map((f, i) => <div key={i} className="text-xs text-sky-400">Frozen {date(f.from_date)} for {f.days} days{f.reason ? ` (${f.reason})` : ''}</div>)}
+                  {s.subscription_freezes.map((f, i) => <div key={i} className="text-xs text-info">Frozen {date(f.from_date)} for {f.days} days{f.reason ? ` (${f.reason})` : ''}</div>)}
                 </Td>
                 <Td>{date(s.start_date)}</Td>
                 <Td>{date(s.end_date)}{s.end_date !== s.original_end_date && <div className="text-xs text-mute">was {date(s.original_end_date)}</div>}</Td>
@@ -233,7 +237,7 @@ function alertBox(msg: string) {
   // Lightweight toast without a library
   const el = document.createElement('div')
   el.textContent = msg
-  el.className = 'fixed bottom-4 left-1/2 z-[60] -translate-x-1/2 rounded-lg bg-panel2 border border-line px-4 py-3 text-sm shadow-lg'
+  el.className = 'glass-strong animate-rise fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-2xl px-4 py-3 text-sm font-medium lg:bottom-6'
   document.body.appendChild(el)
   setTimeout(() => el.remove(), 3500)
 }
