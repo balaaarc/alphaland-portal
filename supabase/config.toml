@@ -8,7 +8,7 @@ verify_jwt = false
 verify_jwt = true
 
 [auth]
-site_url = "https://alphaland.pages.dev"
+site_url = "https://admin.alphaland.co.in"
 additional_redirect_urls = ["http://localhost:5173"]
 minimum_password_length = 10
 

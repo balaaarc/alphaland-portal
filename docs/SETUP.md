@@ -22,9 +22,11 @@ Estimated time: about 1 hour the first time.
    - turn **off** "Allow new users to sign up" for now (staff are invited by
      the owner; step 9 turns it on when members start signing in)
    - keep Email enabled; set minimum password length to 10
-5. **Authentication → URL Configuration**: set Site URL to your Cloudflare
-   address from step 3 (for example `https://alphaland.pages.dev`) and add it to
-   Redirect URLs.
+5. **Authentication → URL Configuration**: nothing to do for production. The
+   deploy workflow (step 2) sets the Site URL to `https://admin.alphaland.co.in`
+   and adds it to Redirect URLs. For staging, add the staging `pages.dev`
+   address here yourself (or set it as the `PORTAL_ORIGIN` variable of the
+   `staging` GitHub environment and re-run the deploy).
 6. **Authentication → Multi-Factor**: make sure **TOTP (authenticator app)** is enabled.
 
 ## 2. Put the database in place
@@ -79,19 +81,31 @@ In each project:
 5. Save and deploy. The site appears at `https://<name>.pages.dev`. Every
    merge to `main` updates production; every pull request gets its own preview
    link pointing at staging.
-6. Optional, later: add your own domain under **Custom domains**.
+6. Your own address, `admin.alphaland.co.in` (the domain is registered at GoDaddy):
+   - In the Pages project, **Custom domains → Set up a custom domain**, type
+     `admin.alphaland.co.in`. Cloudflare shows a CNAME target, normally
+     `<project>.pages.dev`.
+   - In GoDaddy, **My Products → alphaland.co.in → DNS → Add New Record**:
+     type **CNAME**, name **admin**, value = that `pages.dev` target, TTL 1 hour.
+   - Back in Cloudflare, wait until the domain shows **Active** (minutes to a few
+     hours). Cloudflare adds the HTTPS certificate by itself.
+   - The `pages.dev` address keeps working too, but staff should use
+     `https://admin.alphaland.co.in`.
 
 ## 5. Email (Brevo, free 300 a day)
 
-1. Sign up at <https://www.brevo.com>, verify the sender email you want
-   members to see (for example the gym's Gmail, or `noreply@yourdomain` once
-   you have a domain).
+1. Sign up at <https://www.brevo.com> and add the sender
+   `noreply@alphaland.co.in` (or the gym's Gmail). For the domain sender, Brevo
+   (**Senders, Domains → Domains → Add a domain**) lists a few DNS records;
+   add each one in GoDaddy's DNS page for `alphaland.co.in` exactly as shown.
+   Mail from your own domain is much less likely to land in spam.
 2. **SMTP & API → API Keys → Generate**.
 3. In each Supabase project, **Edge Functions → Secrets**, add:
    - `BREVO_API_KEY` = the key
    - `MAIL_FROM` = the verified sender address
    - `HEALTH_KEY` = any long random word (used in step 7)
-   - `PORTAL_ORIGIN` = your portal address, e.g. `https://alphaland.pages.dev`
+   - (`PORTAL_ORIGIN` is set by the deploy workflow: `https://admin.alphaland.co.in`
+     for production.)
 4. So that staff invites and password resets don't hit Supabase's tiny
    built-in email limit, in **Authentication → Emails → SMTP Settings** turn on
    custom SMTP with Brevo's SMTP host `smtp-relay.brevo.com`, port 587, and the
