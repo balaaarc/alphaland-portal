@@ -1,4 +1,9 @@
 @import "tailwindcss";
+@import "@fontsource-variable/inter";
+@import "@fontsource/barlow-condensed/latin-600.css";
+@import "@fontsource/barlow-condensed/latin-700.css";
+@import "@fontsource/barlow-condensed/latin-700-italic.css";
+@import "@fontsource/barlow-condensed/latin-800-italic.css";
 
 @theme {
   --color-bg: var(--bg);
@@ -12,29 +17,132 @@
   --color-good: var(--good);
   --color-warn: var(--warn);
   --color-bad: var(--bad);
-  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --color-info: var(--info);
+  --font-sans: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Barlow Condensed", "Inter Variable", system-ui, sans-serif;
 }
 
+/*
+  Design tokens. The look is "glass": translucent panels with a frosted blur
+  floating over a dark backdrop lit by the brand yellow, taken from the gym's
+  banner (black, white wordmark, yellow slashes).
+*/
 :root {
-  --bg: #0b0b0b; --panel: #151515; --panel2: #1e1e1e; --line: #2a2a2a;
-  --ink: #f4f4f4; --mute: #9a9a9a; --brand: #ffc400; --brand-ink: #0b0b0b;
-  --good: #3ecf8e; --warn: #ffb020; --bad: #ff5c5c;
+  --bg: #07070a;
+  --panel: rgb(255 255 255 / 0.055);
+  --panel2: rgb(255 255 255 / 0.07);
+  --panel-solid: #141418;
+  --line: rgb(255 255 255 / 0.10);
+  --line-strong: rgb(255 255 255 / 0.18);
+  --ink: #f5f5f4;
+  --mute: #a1a1aa;
+  --brand: #ffc400;
+  --brand-2: #ff9f0a;
+  --brand-ink: #0b0b0b;
+  --good: #34d399;
+  --warn: #fbbf24;
+  --bad: #fb7185;
+  --info: #7dd3fc;
+  --glass-blur: 18px;
+  --avatar-l: 78%;
+  --glass-shadow: 0 10px 40px -12px rgb(0 0 0 / 0.65), inset 0 1px 0 rgb(255 255 255 / 0.07);
+  --glass-strong: rgb(22 22 28 / 0.8);
+  --glow-a: rgb(255 196 0 / 0.22);
+  --glow-b: rgb(255 140 0 / 0.14);
+  --glow-c: rgb(120 120 255 / 0.10);
   color-scheme: dark;
 }
 :root[data-theme="light"] {
-  --bg: #f6f6f4; --panel: #ffffff; --panel2: #f0f0ee; --line: #e2e2de;
-  --ink: #141414; --mute: #666660; --brand: #e0a800; --brand-ink: #0b0b0b;
-  --good: #11875a; --warn: #a76800; --bad: #c62828;
+  --bg: #f4f1ea;
+  --panel: rgb(255 255 255 / 0.58);
+  --panel2: rgb(255 255 255 / 0.66);
+  --panel-solid: #ffffff;
+  --line: rgb(20 20 20 / 0.09);
+  --line-strong: rgb(20 20 20 / 0.16);
+  --ink: #16161a;
+  --mute: #5f5f66;
+  --brand: #e3a300;
+  --avatar-l: 34%;
+  --brand-2: #f08c00;
+  --brand-ink: #0b0b0b;
+  --good: #0f8a5f;
+  --warn: #a86400;
+  --bad: #c8283f;
+  --info: #0369a1;
+  --glass-shadow: 0 10px 34px -14px rgb(60 40 0 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.9);
+  --glass-strong: rgb(255 255 255 / 0.82);
+  --glow-a: rgb(255 196 0 / 0.38);
+  --glow-b: rgb(255 150 60 / 0.22);
+  --glow-c: rgb(90 140 255 / 0.16);
   color-scheme: light;
 }
 
 html, body, #root { min-height: 100%; }
-body { background: var(--bg); color: var(--ink); font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+/* The lit backdrop the glass floats over. Fixed so it does not scroll. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(42rem 32rem at 88% -6%, var(--glow-a), transparent 60%),
+    radial-gradient(36rem 30rem at -8% 108%, var(--glow-b), transparent 60%),
+    radial-gradient(30rem 26rem at 45% 60%, var(--glow-c), transparent 65%),
+    linear-gradient(115deg, transparent 0 74%, rgb(255 196 0 / 0.07) 74% 74.6%, transparent 74.6% 76%, rgb(255 196 0 / 0.05) 76% 76.4%, transparent 76.4%),
+    var(--bg);
+}
 input, select, textarea { font-size: 16px; } /* no iOS zoom */
 .num { font-variant-numeric: tabular-nums; }
+/* Grid items may shrink below their content, so wide tables scroll inside their card instead of widening the page on phones. */
+.grid > * { min-width: 0; }
+.font-display { font-family: var(--font-display); letter-spacing: 0.01em; }
+
+@layer components {
+  .glass {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(150%);
+  }
+  .glass-strong {
+    background: var(--glass-strong);
+    border: 1px solid var(--line);
+    box-shadow: var(--glass-shadow);
+    -webkit-backdrop-filter: blur(28px) saturate(160%);
+    backdrop-filter: blur(28px) saturate(160%);
+  }
+  .brand-gradient {
+    background: linear-gradient(135deg, #ffd84a 0%, var(--brand) 45%, var(--brand-2) 100%);
+    color: var(--brand-ink);
+  }
+  .brand-glow { box-shadow: 0 8px 28px -8px rgb(255 180 0 / 0.55), inset 0 1px 0 rgb(255 255 255 / 0.45); }
+  .text-brand-gradient {
+    background: linear-gradient(135deg, #ffe066, var(--brand) 50%, var(--brand-2));
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+}
+
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.animate-rise { animation: rise 0.35s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .animate-rise { animation: none; } }
+
+/* Thin, quiet scrollbars to match the glass. */
+* { scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; }
 
 @media print {
-  :root, :root[data-theme="light"] { --bg: #fff; --panel: #fff; --panel2: #fff; --ink: #000; --mute: #444; --line: #ccc; }
+  :root, :root[data-theme="light"] { --bg: #fff; --panel: #fff; --panel2: #fff; --ink: #000; --mute: #444; --line: #ccc; --glass-shadow: none; }
+  body::before { display: none; }
+  .glass, .glass-strong { backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; }
   .no-print { display: none !important; }
   body { background: #fff; }
 }
