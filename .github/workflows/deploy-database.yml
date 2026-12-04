@@ -38,3 +38,19 @@ jobs:
           supabase functions deploy whatsapp-send --remote="$PROJECT_REF" --yes
           supabase functions deploy razorpay-webhook --no-verify-jwt --remote="$PROJECT_REF" --yes
           supabase functions deploy whatsapp-webhook --no-verify-jwt --remote="$PROJECT_REF" --yes
+      - name: Portal address for sign-in links and server functions
+        # Production lives at admin.alphaland.co.in. Another address can be set with the
+        # environment variable PORTAL_ORIGIN (for example a staging pages.dev address).
+        env:
+          PORTAL_ORIGIN: ${{ vars.PORTAL_ORIGIN || (inputs.target == 'production' && 'https://admin.alphaland.co.in' || '') }}
+        run: |
+          if [ -z "$PORTAL_ORIGIN" ]; then echo "No portal address for ${{ inputs.target }}; skipping."; exit 0; fi
+          supabase secrets set PORTAL_ORIGIN="$PORTAL_ORIGIN" --remote="$PROJECT_REF" --yes
+          # Sign-in links may only return to allowed addresses: set the site address and add
+          # it to the allow list, keeping any addresses already there.
+          api="https://api.supabase.com/v1/projects/$PROJECT_REF/config/auth"
+          current=$(curl -fsS "$api" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" | jq -r '.uri_allow_list // ""')
+          list=$(printf '%s\n%s\n' "$current" "$PORTAL_ORIGIN/**" | tr ',' '\n' | sed '/^$/d' | sort -u | paste -sd, -)
+          jq -n --arg site "$PORTAL_ORIGIN" --arg list "$list" '{site_url: $site, uri_allow_list: $list}' |
+            curl -fsS -X PATCH "$api" -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data @- > /dev/null
+          echo "Logins now return to $PORTAL_ORIGIN (allowed: $list)"
