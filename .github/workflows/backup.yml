@@ -23,7 +23,7 @@ jobs:
           for v in SUPABASE_DB_URL BACKUP_PASSPHRASE RCLONE_CONFIG_DATA; do
             if [ -z "${!v}" ]; then echo "::error::Secret for $v is missing. See docs/SETUP.md, step 6."; exit 1; fi
           done
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         with:
           version: 3.4.0
       - name: Dump database
