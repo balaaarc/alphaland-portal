@@ -93,7 +93,7 @@ jobs:
           tasks="assembleRelease"
           if [ -n "${ANDROID_KEYSTORE_PATH:-}" ]; then tasks="$tasks bundleRelease"; fi
           ./gradlew $tasks --no-daemon
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: alphaland-member-${{ github.run_number }}
           path: |
